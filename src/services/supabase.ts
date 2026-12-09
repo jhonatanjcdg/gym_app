@@ -1,34 +1,55 @@
 import { createClient } from '@supabase/supabase-js';
 import { FullGymBackupData } from '../utils/excel';
 
-const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL || 'https://mygqzpjtgexhbmnaatyd.supabase.co';
-
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_gUjDrhKwEQ75HVm4cVyFEg_TG-igZI2';
+  '';
 
-export const isSupabaseConfigured = () => {
-  return Boolean(supabaseUrl && supabaseAnonKey && supabaseUrl.startsWith('http'));
+export const isSupabaseConfigured = (customUrl?: string, customKey?: string) => {
+  const u = (customUrl || supabaseUrl).trim();
+  const k = (customKey || supabaseAnonKey).trim();
+  return Boolean(u && k && u.startsWith('http'));
 };
 
-export const supabase = isSupabaseConfigured()
-  ? createClient(supabaseUrl, supabaseAnonKey)
-  : null;
-
 /**
- * Uploads full gym data to Supabase PostgreSQL tables
+ * Uploads full gym data to Supabase PostgreSQL tables (only when online & configured).
+ * NEVER blocks or throws unhandled errors when offline.
  */
 export const syncFullDataToSupabase = async (
-  data: FullGymBackupData
-): Promise<{ success: boolean; tableStatus: 'synced_tables' | 'tables_missing_run_sql'; error?: any }> => {
-  if (!supabase) {
-    return { success: false, tableStatus: 'tables_missing_run_sql' };
+  data: FullGymBackupData,
+  customUrl?: string,
+  customKey?: string
+): Promise<{
+  success: boolean;
+  offline?: boolean;
+  tableStatus: 'synced_tables' | 'offline' | 'not_configured' | 'error';
+  error?: string;
+}> => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { success: false, offline: true, tableStatus: 'offline', error: 'Sin conexión a internet' };
+  }
+
+  const u = (customUrl || supabaseUrl).trim();
+  const k = (customKey || supabaseAnonKey).trim();
+  if (!isSupabaseConfigured(u, k)) {
+    return {
+      success: false,
+      tableStatus: 'not_configured',
+      error: 'Credenciales de nube no configuradas',
+    };
   }
 
   try {
-    // 1. Try to record backup snapshot into gym_backups
+    const client = createClient(u, k, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Tiempo de espera agotado conectando a la nube')), 6000)
+    );
+
     const backupRecord = {
       id: `SNP-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -41,63 +62,66 @@ export const syncFullDataToSupabase = async (
       status: 'Completado',
     };
 
-    const backupRes = await supabase.from('gym_backups').insert([backupRecord]);
+    const backupRes = await Promise.race([
+      client.from('gym_backups').insert([backupRecord]),
+      timeoutPromise,
+    ]);
 
-    // Check if table missing error (code PGRST205)
-    if (backupRes.error && backupRes.error.code === 'PGRST205') {
+    if (backupRes.error) {
       return {
-        success: true,
-        tableStatus: 'tables_missing_run_sql',
+        success: false,
+        tableStatus: 'error',
+        error: backupRes.error.message,
       };
     }
 
-    // 2. Also try upserting members
-    const formattedMembers = data.members.map(m => ({
-      id: m.id,
-      document_id: m.documentId,
-      name: m.name,
-      phone: m.phone,
-      email: m.email,
-      gender: m.gender,
-      plan_type: m.planType,
-      status: m.status,
-      start_date: m.startDate,
-      end_date: m.endDate,
-      total_credits: m.totalCredits ?? null,
-      remaining_credits: m.remainingCredits ?? null,
-      emergency_contact: m.emergencyContact ?? null,
-      notes: m.notes ?? null,
-      created_at: m.createdAt,
-      last_check_in: m.lastCheckIn ?? null,
-    }));
+    if (data.members.length > 0) {
+      const formattedMembers = data.members.map(m => ({
+        id: m.id,
+        document_id: m.documentId || '',
+        name: m.name,
+        phone: m.phone || '',
+        email: m.email || '',
+        gender: m.gender,
+        plan_type: m.planType,
+        status: m.status,
+        start_date: m.startDate,
+        end_date: m.endDate,
+        total_credits: m.totalCredits ?? null,
+        remaining_credits: m.remainingCredits ?? null,
+        emergency_contact: m.emergencyContact ?? null,
+        notes: m.notes ?? null,
+        created_at: m.createdAt,
+        last_check_in: m.lastCheckIn ?? null,
+      }));
+      await client.from('members').upsert(formattedMembers);
+    }
 
-    await supabase.from('members').upsert(formattedMembers);
-
-    // 3. Upsert products
-    const formattedProducts = data.products.map(p => ({
-      id: p.id,
-      sku: p.sku,
-      name: p.name,
-      category: p.category,
-      price: p.price,
-      cost: p.cost,
-      stock: p.stock,
-      min_stock: p.minStock,
-      image: p.image ?? null,
-    }));
-
-    await supabase.from('products').upsert(formattedProducts);
+    if (data.products.length > 0) {
+      const formattedProducts = data.products.map(p => ({
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        category: p.category,
+        price: p.price,
+        cost: p.cost,
+        stock: p.stock,
+        min_stock: p.minStock,
+        image: p.image ?? null,
+      }));
+      await client.from('products').upsert(formattedProducts);
+    }
 
     return {
       success: true,
       tableStatus: 'synced_tables',
     };
-  } catch (err) {
-    console.warn('Supabase transmission error:', err);
+  } catch (err: any) {
     return {
-      success: true, // Still marked as safe locally
-      tableStatus: 'tables_missing_run_sql',
-      error: err,
+      success: false,
+      offline: typeof navigator !== 'undefined' && !navigator.onLine,
+      tableStatus: 'error',
+      error: err?.message || String(err),
     };
   }
 };

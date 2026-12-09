@@ -1,5 +1,5 @@
-import React, { useEffect, ReactNode } from 'react';
 import { X } from 'lucide-react';
+import React, { ReactNode, useEffect } from 'react';
 
 interface ModalProps {
   isOpen: boolean;
@@ -47,10 +47,9 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      {/* Backdrop */}
+      {/* Backdrop (does NOT close on accidental outside clicks so user never loses form data) */}
       <div
-        className="fixed inset-0 bg-dark-950/80 backdrop-blur-md transition-opacity"
-        onClick={onClose}
+        className="fixed inset-0 bg-dark-950/80 modal-backdrop backdrop-blur-md transition-opacity"
       />
 
       {/* Modal Dialog */}

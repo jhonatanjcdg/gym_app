@@ -7,15 +7,19 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Segoe UI"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Roboto', 'sans-serif'],
+        mono: ['"Cascadia Mono"', 'Consolas', '"Courier New"', 'monospace'],
+      },
       colors: {
         dark: {
-          950: '#06080e',
-          900: '#0b0f19',
-          850: '#101726',
-          800: '#151e32',
-          750: '#1b253e',
-          700: '#23304e',
-          600: '#324268',
+          950: 'rgb(var(--color-dark-950) / <alpha-value>)',
+          900: 'rgb(var(--color-dark-900) / <alpha-value>)',
+          850: 'rgb(var(--color-dark-850) / <alpha-value>)',
+          800: 'rgb(var(--color-dark-800) / <alpha-value>)',
+          750: 'rgb(var(--color-dark-750) / <alpha-value>)',
+          700: 'rgb(var(--color-dark-700) / <alpha-value>)',
+          600: 'rgb(var(--color-dark-600) / <alpha-value>)',
         },
         neon: {
           green: '#10b981',

@@ -1,80 +1,88 @@
-import { Member, MemberStatus, PlanType } from '../types';
+import type { Member, MemberStatus, PlanType } from '../types';
+import {
+  addDaysToDateStr,
+  formatDate,
+  formatDateTime,
+  getDateFilterLabel,
+  getDaysRemaining,
+  getTodayLocalStr,
+  matchesDateFilter,
+  toLocalDateKey,
+  type CustomDateSelection,
+  type DateFilterPreset,
+} from './dateUtils.ts';
+
+// Re-export date utilities so all existing imports continue working seamlessly
+export {
+  addDaysToDateStr,
+  formatDate,
+  formatDateTime,
+  getDateFilterLabel,
+  getDaysRemaining,
+  getTodayLocalStr,
+  matchesDateFilter,
+  toLocalDateKey,
+};
+export type { CustomDateSelection, DateFilterPreset };
 
 /**
- * Format currency into readable format
+ * Normalize text by removing Spanish accents/diacritics and lowercasing.
+ * Example: "Andrés Gómez" -> "andres gomez"
+ */
+export const normalizeText = (text: string): string => {
+  return (text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+};
+
+/**
+ * Accent-insensitive substring search (handles multi-word queries too).
+ * Example: matchesSearch("Andrés Felipe Castro", "andres castro") -> true
+ */
+export const matchesSearch = (target: string | undefined, query: string): boolean => {
+  const cleanQuery = normalizeText(query);
+  if (!cleanQuery) return true;
+  const cleanTarget = normalizeText(target || '');
+  const terms = cleanQuery.split(/\s+/).filter(Boolean);
+  return terms.every(term => cleanTarget.includes(term));
+};
+
+/**
+ * Format currency into readable COP / local format.
  */
 export const formatCurrency = (amount: number, currencySymbol: string = '$'): string => {
-  return `${currencySymbol} ${amount.toLocaleString('es-CO')}`;
+  return `${currencySymbol} ${Math.round(amount || 0).toLocaleString('es-CO')}`;
 };
 
 /**
- * Format ISO or YYYY-MM-DD date into friendly Spanish date
- */
-export const formatDate = (dateStr: string): string => {
-  if (!dateStr) return 'N/A';
-  try {
-    const d = new Date(dateStr.includes('T') ? dateStr : `${dateStr}T12:00:00`);
-    if (isNaN(d.getTime())) return dateStr;
-    return new Intl.DateTimeFormat('es-ES', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    }).format(d);
-  } catch {
-    return dateStr;
-  }
-};
-
-/**
- * Format timestamp with time (e.g., "17 Nov 05:30 PM")
- */
-export const formatDateTime = (isoStr: string): string => {
-  if (!isoStr) return 'N/A';
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return isoStr;
-    return new Intl.DateTimeFormat('es-ES', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true
-    }).format(d);
-  } catch {
-    return isoStr;
-  }
-};
-
-/**
- * Calculate difference in days between target date and current date (2026-11-17)
- */
-export const getDaysRemaining = (endDateStr: string): number => {
-  if (!endDateStr) return 0;
-  const target = new Date(endDateStr.includes('T') ? endDateStr : `${endDateStr}T23:59:59`);
-  const now = new Date(); // Or today's date
-  const diffTime = target.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  return diffDays;
-};
-
-/**
- * Compute the dynamic member status:
- * - For Mensualidad: Vencido if daysRemaining < 0; Por vencer if daysRemaining <= 3; Activo otherwise
- * - For Tiquetera: Vencido if remainingCredits <= 0 or (endDate passed); Por vencer if remainingCredits <= 2; Activo otherwise
- * - For Diario: Activo if date is today; Vencido if date is before today
+ * Compute dynamic member status (always synchronized with local calendar days & credits):
+ * - Congelado: preserved as 'congelado'
+ * - Diario: 'activo' if today or future, 'vencido' if past
+ * - Tiquetera: 'vencido' if credits <= 0 or expired; 'por_vencer' if credits <= 2 or days <= 3; 'activo' otherwise
+ * - Mensualidad: 'vencido' if daysRemaining < 0; 'por_vencer' if 0 <= daysRemaining <= 3; 'activo' otherwise
  */
 export const calculateMemberStatus = (member: {
   planType: PlanType;
   endDate: string;
   remainingCredits?: number;
+  status?: MemberStatus;
 }): { status: MemberStatus; daysRemaining: number; label: string } => {
   const daysRemaining = getDaysRemaining(member.endDate);
 
+  if (member.status === 'congelado') {
+    return { status: 'congelado', daysRemaining, label: 'Plan Congelado' };
+  }
+
   if (member.planType === 'diario') {
-    if (daysRemaining >= 0) {
-      return { status: 'activo', daysRemaining: 0, label: 'Pase Válido Hoy' };
+    if (daysRemaining > 0) {
+      return { status: 'activo', daysRemaining, label: `Vigente (${daysRemaining}d)` };
     }
-    return { status: 'vencido', daysRemaining, label: 'Pase Expirado' };
+    if (daysRemaining === 0) {
+      return { status: 'activo', daysRemaining: 0, label: 'Válido Hoy' };
+    }
+    return { status: 'vencido', daysRemaining, label: 'Día Vencido' };
   }
 
   if (member.planType === 'tiquetera') {
@@ -82,15 +90,18 @@ export const calculateMemberStatus = (member: {
     if (credits <= 0) {
       return { status: 'vencido', daysRemaining, label: 'Sin Entradas (0)' };
     }
-    // Also check date expiration if set
     if (daysRemaining < 0) {
       return { status: 'vencido', daysRemaining, label: 'Tiquetera Vencida' };
     }
     if (credits <= 2) {
-      return { status: 'por_vencer', daysRemaining, label: `Por agotar (${credits} entradas)` };
+      return { status: 'por_vencer', daysRemaining, label: `Quedan ${credits} entradas` };
     }
     if (daysRemaining <= 3) {
-      return { status: 'por_vencer', daysRemaining, label: `Vence en ${daysRemaining}d` };
+      return {
+        status: 'por_vencer',
+        daysRemaining,
+        label: daysRemaining === 0 ? 'Vence hoy' : `Vence en ${daysRemaining}d`,
+      };
     }
     return { status: 'activo', daysRemaining, label: `Activo (${credits} entradas)` };
   }
@@ -100,20 +111,27 @@ export const calculateMemberStatus = (member: {
     return { status: 'vencido', daysRemaining, label: `Venció hace ${Math.abs(daysRemaining)}d` };
   }
   if (daysRemaining <= 3) {
-    return { status: 'por_vencer', daysRemaining, label: `Vence en ${daysRemaining}d` };
+    return {
+      status: 'por_vencer',
+      daysRemaining,
+      label: daysRemaining === 0 ? 'Vence hoy' : `Vence en ${daysRemaining}d`,
+    };
   }
   return { status: 'activo', daysRemaining, label: `Activo (${daysRemaining}d)` };
 };
 
 /**
- * Calculate BMI (IMC) and category
+ * Calculate BMI (IMC) and category.
  */
-export const calculateBMI = (weightKg: number, heightCm: number): { bmi: number; category: string; color: string } => {
-  if (!weightKg || !heightCm) return { bmi: 0, category: 'Desconocido', color: 'text-gray-400' };
+export const calculateBMI = (
+  weightKg: number,
+  heightCm: number
+): { bmi: number; category: string; color: string } => {
+  if (!weightKg || !heightCm) return { bmi: 0, category: 'Desconocido', color: 'text-slate-400' };
   const heightM = heightCm / 100;
   const bmi = Number((weightKg / (heightM * heightM)).toFixed(1));
 
-  if (bmi < 18.5) return { bmi, category: 'Bajo peso', color: 'text-yellow-400' };
+  if (bmi < 18.5) return { bmi, category: 'Bajo peso', color: 'text-amber-400' };
   if (bmi < 25.0) return { bmi, category: 'Peso normal', color: 'text-emerald-400' };
   if (bmi < 30.0) return { bmi, category: 'Sobrepeso', color: 'text-amber-400' };
   if (bmi < 35.0) return { bmi, category: 'Obesidad Grado I', color: 'text-orange-400' };
@@ -121,32 +139,33 @@ export const calculateBMI = (weightKg: number, heightCm: number): { bmi: number;
 };
 
 /**
- * Generate a prefilled WhatsApp link for renewal alerts
+ * Generate a prefilled WhatsApp link for renewal / pending debt reminders.
  */
 export const generateWhatsAppRenewalLink = (member: Member, gymName: string = 'TITAN GYM'): string => {
-  const cleanPhone = member.phone.replace(/[^0-9]/g, '');
+  const cleanPhone = (member.phone || '').replace(/[^0-9]/g, '');
+  const phoneWithCountry = cleanPhone.startsWith('57') ? cleanPhone : cleanPhone ? `57${cleanPhone}` : '';
   const days = getDaysRemaining(member.endDate);
-  
+
   let reasonText = '';
-  if (member.planType === 'tiquetera') {
+  if (member.pendingDebt && member.pendingDebt > 0) {
+    reasonText = `tienes un saldo pendiente de ${formatCurrency(member.pendingDebt)} (${member.pendingDebtReason || 'pago pendiente'})`;
+  } else if (member.planType === 'tiquetera') {
     reasonText = `te quedan ${member.remainingCredits ?? 0} entradas disponibles en tu tiquetera`;
   } else if (days < 0) {
-    reasonText = `tu membresía venció hace ${Math.abs(days)} día(s)`;
+    reasonText = `tu plan venció hace ${Math.abs(days)} día(s)`;
   } else if (days === 0) {
-    reasonText = `tu membresía vence hoy`;
+    reasonText = `tu plan vence hoy`;
   } else {
-    reasonText = `tu membresía está próxima a vencer en ${days} días (${formatDate(member.endDate)})`;
+    reasonText = `tu plan está próximo a vencer en ${days} días (${formatDate(member.endDate)})`;
   }
 
-  const message = `¡Hola ${member.name}! 👋 Te saludamos desde *${gymName}*. Te recordamos que ${reasonText}. 🏋️‍♂️💪
+  const message = `¡Hola ${member.name}! 👋 Te saludamos desde *${gymName}*. Te recordamos que ${reasonText}. 🏋️‍♂️💪\n\nTe esperamos en recepción o escríbenos para renovar tu plan.`;
 
-Aprovecha nuestras promociones de renovación esta semana para no perder tu progreso. ¿Deseas que te enviemos los medios de pago disponibles?`;
-
-  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+  return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(message)}`;
 };
 
 /**
- * Export array of data to CSV file download
+ * Export array of data to CSV file download.
  */
 export const exportToCSV = (filename: string, rows: Record<string, unknown>[]) => {
   if (!rows || !rows.length) return;
@@ -156,8 +175,8 @@ export const exportToCSV = (filename: string, rows: Record<string, unknown>[]) =
     keys.join(separator) +
     '\n' +
     rows
-      .map(row => {
-        return keys
+      .map(row =>
+        keys
           .map(k => {
             const cell = row[k] === null || row[k] === undefined ? '' : row[k];
             let cellStr = cell instanceof Date ? cell.toLocaleString() : String(cell);
@@ -165,8 +184,8 @@ export const exportToCSV = (filename: string, rows: Record<string, unknown>[]) =
             if (cellStr.search(/("|,|\n)/g) >= 0) cellStr = `"${cellStr}"`;
             return cellStr;
           })
-          .join(separator);
-      })
+          .join(separator)
+      )
       .join('\n');
 
   const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });

@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   LayoutDashboard,
-  ScanLine,
+  UserCheck,
   Users,
   ShoppingBag,
   DollarSign,
@@ -10,7 +10,6 @@ import {
   Wrench,
   Sparkles,
   X,
-  Lock,
 } from 'lucide-react';
 import { useGym } from '../../context/GymContext';
 
@@ -39,61 +38,62 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onOpenDailyPass,
 }) => {
-  const { currentRole, checkIns, members } = useGym();
+  const { checkIns, members, gymProfile } = useGym();
 
   // Expiring members count for notification badge
   const expiringCount = members.filter(m => m.status === 'por_vencer' || m.status === 'vencido').length;
+  const validCheckInsCount = checkIns.filter(
+    c => c.status === 'permitido' && c.memberId !== 'UNKNOWN' && c.memberId !== 'INVALID'
+  ).length;
 
   const navItems = [
     {
       id: 'dashboard' as NavTab,
-      label: 'Dashboard',
+      label: 'Inicio y Resumen',
       icon: <LayoutDashboard className="w-5 h-5" />,
       badge: null,
     },
     {
       id: 'checkin' as NavTab,
-      label: 'Terminal Check-in',
-      icon: <ScanLine className="w-5 h-5" />,
-      badge: `${checkIns.length}`,
+      label: 'Asistencia y Entradas',
+      icon: <UserCheck className="w-5 h-5" />,
+      badge: validCheckInsCount > 0 ? `${validCheckInsCount}` : null,
       badgeColor: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
     },
     {
       id: 'members' as NavTab,
-      label: 'Socios & Membresías',
+      label: 'Clientes y Planes',
       icon: <Users className="w-5 h-5" />,
       badge: expiringCount > 0 ? `${expiringCount}` : null,
       badgeColor: 'bg-amber-500/20 text-amber-400 border-amber-500/30 animate-pulse',
     },
     {
       id: 'pos' as NavTab,
-      label: 'Tienda & Mini-POS',
+      label: 'Tienda y Ventas',
       icon: <ShoppingBag className="w-5 h-5" />,
       badge: null,
     },
     {
       id: 'finances' as NavTab,
-      label: 'Finanzas & Caja',
+      label: 'Caja y Dinero',
       icon: <DollarSign className="w-5 h-5" />,
-      isRestrictedForStaff: currentRole === 'staff',
-      badge: currentRole === 'staff' ? 'Restringido' : null,
-      badgeColor: 'bg-slate-800 text-slate-400 text-[10px]',
+      badge: null,
     },
     {
       id: 'routines' as NavTab,
-      label: 'Gestor de Rutinas',
+      label: 'Rutinas',
       icon: <Dumbbell className="w-5 h-5" />,
       badge: null,
     },
     {
       id: 'classes' as NavTab,
-      label: 'Agenda de Clases',
+      label: 'Clases Grupales',
       icon: <Calendar className="w-5 h-5" />,
       badge: null,
     },
     {
       id: 'equipment' as NavTab,
-      label: 'Mantenimiento Equipos',
+      label: 'Máquinas y Equipos',
       icon: <Wrench className="w-5 h-5" />,
       badge: null,
     },
@@ -109,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile Drawer Backdrop */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 bg-dark-950/80 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 bg-dark-950/80 modal-backdrop backdrop-blur-sm z-40 lg:hidden"
           onClick={onCloseMobile}
         />
       )}
@@ -122,19 +122,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Brand / Logo */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-slate-800/80">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 flex items-center justify-center shadow-neon-green">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 flex items-center justify-center shadow-neon-green shrink-0">
               <Dumbbell className="w-5 h-5 text-dark-950 stroke-[2.5]" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-base tracking-wider text-white">TITAN</span>
-                <span className="font-bold text-xs px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-mono">
-                  PULSE
+                <span className="font-extrabold text-sm tracking-wider text-white truncate">
+                  {gymProfile.name || 'TITAN PULSE'}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 tracking-wider uppercase font-medium">
-                Gym Management OS
+              <p className="text-[10px] text-emerald-400 tracking-wider uppercase font-semibold truncate">
+                NIT: {gymProfile.nit || 'Gym Management OS'}
               </p>
             </div>
           </div>
@@ -177,9 +176,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {item.isRestrictedForStaff && (
-                    <Lock className="w-3.5 h-3.5 text-slate-500" />
-                  )}
                   {item.badge && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -194,15 +190,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             );
           })}
 
-          {/* Quick Drop-in Action Card */}
+          {/* Quick Daily Pass Action Card */}
           <div className="pt-4 px-1">
             <div className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-dark-850 to-dark-800 border border-emerald-500/20 text-left">
               <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs mb-1">
                 <Sparkles className="w-4 h-4" />
-                <span>Pase Diario Express</span>
+                <span>Pase Día / Clase Pers.</span>
               </div>
               <p className="text-[11px] text-slate-400 leading-snug mb-3">
-                ¿Cliente de un solo día? Regístralo en 15 segundos sin papeleo.
+                Cobra pase por día ($4.000) o clase personalizada ($6.000/día).
               </p>
               <button
                 onClick={() => {
@@ -211,25 +207,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 className="w-full py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-950 font-bold text-xs transition-all shadow-neon-green text-center active:scale-95"
               >
-                + Registrar Drop-in
+                + Cobrar Pase / Clase
               </button>
             </div>
           </div>
         </div>
 
-        {/* Footer info & Role Badge */}
+        {/* Footer info */}
         <div className="p-4 border-t border-slate-800/80 bg-dark-950/50">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-emerald-400">
-              {currentRole === 'admin' ? 'AD' : 'ST'}
+            <div className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-xs font-bold text-emerald-400 shrink-0">
+              {(gymProfile.name || 'TP').slice(0, 2).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-white truncate">
-                {currentRole === 'admin' ? 'Sede Central (Admin)' : 'Recepción Turno 1'}
+                {gymProfile.address || 'Sede Principal'}
               </p>
-              <p className="text-[10px] text-slate-400 capitalize">
-                Rol: {currentRole === 'admin' ? 'Super Administrador' : 'Recepcionista'}
-              </p>
+              <div className="flex items-center gap-1.5 text-[10px] text-emerald-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>F2 Asistencia • F3 Clientes • F4 Día</span>
+              </div>
             </div>
           </div>
         </div>
@@ -239,10 +236,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-dark-950/95 backdrop-blur-lg border-t border-slate-800 px-2 py-1.5 flex items-center justify-around">
         {[
           { id: 'dashboard' as NavTab, label: 'Inicio', icon: <LayoutDashboard className="w-5 h-5" /> },
-          { id: 'checkin' as NavTab, label: 'Acceso', icon: <ScanLine className="w-5 h-5" /> },
-          { id: 'members' as NavTab, label: 'Socios', icon: <Users className="w-5 h-5" /> },
+          { id: 'checkin' as NavTab, label: 'Asistencia', icon: <UserCheck className="w-5 h-5" /> },
+          { id: 'members' as NavTab, label: 'Clientes', icon: <Users className="w-5 h-5" /> },
           { id: 'pos' as NavTab, label: 'Tienda', icon: <ShoppingBag className="w-5 h-5" /> },
-          { id: 'finances' as NavTab, label: 'Finanzas', icon: <DollarSign className="w-5 h-5" /> },
+          { id: 'finances' as NavTab, label: 'Caja', icon: <DollarSign className="w-5 h-5" /> },
         ].map(item => {
           const isActive = activeTab === item.id;
           return (

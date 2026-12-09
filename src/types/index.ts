@@ -1,5 +1,5 @@
 export type PlanType = 'mensualidad' | 'tiquetera' | 'diario';
-export type MemberStatus = 'activo' | 'por_vencer' | 'vencido';
+export type MemberStatus = 'activo' | 'por_vencer' | 'vencido' | 'congelado';
 export type UserRole = 'admin' | 'staff'; // admin: full access; staff: reception / trainer
 export type PaymentMethod = 'Efectivo' | 'Transferencia / Nequi / Daviplata' | 'Tarjeta';
 
@@ -9,6 +9,7 @@ export interface Member {
   name: string;
   email: string;
   phone: string;
+  birthDate?: string; // YYYY-MM-DD para alertas de cumpleaños
   avatar?: string;
   gender: 'M' | 'F' | 'Otro';
   planType: PlanType;
@@ -17,6 +18,12 @@ export interface Member {
   endDate: string; // YYYY-MM-DD
   totalCredits?: number; // for tiquetera (e.g. 12)
   remainingCredits?: number; // for tiquetera (e.g. 7)
+  frozenAt?: string; // Fecha en que se pausó/congeló la membresía
+  freezeReason?: string; // Motivo de la pausa
+  totalFrozenDays?: number; // Total acumulado de días congelados
+  pendingDebt?: number; // Saldo pendiente por pagar (Paga después / Fiado)
+  pendingDebtReason?: string; // Concepto o nota del pago pendiente
+  pendingDebtDate?: string; // Fecha en que se autorizó el ingreso sin pago
   emergencyContact?: {
     name: string;
     phone: string;
@@ -24,6 +31,52 @@ export interface Member {
   notes?: string;
   createdAt: string;
   lastCheckIn?: string;
+}
+
+export interface GymProfileConfig {
+  name: string;
+  nit: string; // NIT, RUT o Identificación
+  phone: string;
+  address: string;
+  currencySymbol: string;
+  receiptFooterText: string;
+  cashInitialBase: number; // Base de dinero con la que abre caja en efectivo
+  // Tarifas personalizables por el dueño del gimnasio
+  defaultMonthlyPrice?: number;
+  defaultBiweeklyPrice?: number;
+  defaultQuarterlyPrice?: number;
+  defaultAnnualPrice?: number;
+  defaultDailyPassPrice?: number;
+  defaultCustomClassPrice?: number;
+  defaultTiqueteraCredits?: number;
+  defaultTiqueteraPrice?: number;
+  defaultTiqueteraValidityDays?: number;
+  priceDefaultsVersion?: number;
+}
+
+export interface CashCloseRecord {
+  id: string;
+  date: string; // ISO
+  cashierName?: string;
+  initialBase: number;
+  incomeCash: number;
+  incomeTransf: number;
+  incomeCard: number;
+  totalExpenses: number;
+  expectedCashInDrawer: number;
+  countedCashInDrawer: number;
+  difference: number;
+  notes?: string;
+}
+
+export interface CheckInRollbackData {
+  kind: 'tiquetera_entry' | 'mensualidad_entry' | 'daily_pass' | 'custom_class' | 'pay_later' | 'new_member';
+  createdNewMember?: boolean;
+  previousMember?: Member;
+  debtAdded?: number;
+  creditsAddedNet?: number;
+  totalCreditsAdded?: number;
+  transactionId?: string;
 }
 
 export interface CheckInRecord {
@@ -37,6 +90,30 @@ export interface CheckInRecord {
   reason?: string;
   remainingDays?: number;
   remainingCredits?: number;
+  rollback?: CheckInRollbackData;
+}
+
+export interface TransactionRollbackData {
+  kind: 'pos_sale' | 'debt_settlement' | 'daily_pass' | 'custom_class' | 'renewal' | 'new_member' | 'custom';
+  soldItems?: { productId: string; quantity: number }[];
+  debtRestored?: {
+    memberId: string;
+    amount: number;
+    previousReason?: string;
+    previousDate?: string;
+  };
+  linkedCheckInId?: string;
+  createdNewMember?: boolean;
+  createdMemberId?: string;
+  previousMember?: Member;
+}
+
+export interface LocalBackupFileInfo {
+  fileName: string;
+  filePath: string;
+  modifiedAt: string;
+  sizeBytes: number;
+  category: string;
 }
 
 export interface Product {
@@ -61,13 +138,22 @@ export interface Transaction {
   id: string;
   date: string; // ISO
   type: 'ingreso' | 'gasto';
-  category: 'Membresía' | 'Tiquetera' | 'Pase Diario' | 'Tienda' | 'Mantenimiento' | 'Servicios' | 'Nómina' | 'Equipos' | 'Otros';
+  category: 'Membresía' | 'Tiquetera' | 'Pase Diario' | 'Clase Personalizada' | 'Tienda' | 'Mantenimiento' | 'Servicios' | 'Nómina' | 'Equipos' | 'Otros';
   amount: number;
   paymentMethod: PaymentMethod;
   description: string;
   memberId?: string;
   memberName?: string;
+  memberDocumentId?: string;
+  planType?: PlanType;
+  planStartDate?: string; // YYYY-MM-DD (desde cuándo)
+  planEndDate?: string; // YYYY-MM-DD (hasta cuándo vence)
+  planCredits?: number; // entradas compradas (tiquetera)
+  planDays?: number; // días de vigencia
+  itemsSummary?: string; // detalle de productos (tienda)
+  registeredBy?: string; // quién registró la compra / gimnasio
   receiptNumber: string;
+  rollback?: TransactionRollbackData;
 }
 
 export interface AnthropometryRecord {
@@ -139,3 +225,10 @@ export interface GymEquipment {
   nextMaintenanceDate: string;
   notes?: string;
 }
+
+export interface AuthConfig {
+  enabled: boolean;
+  passwordHash: string; // SHA-256
+  sessionTimeoutMinutes?: number;
+}
+

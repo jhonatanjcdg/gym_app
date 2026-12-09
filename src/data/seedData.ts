@@ -9,6 +9,21 @@ import {
   CheckInRecord,
 } from '../types';
 
+const _now = new Date();
+const _todayMMDD = `${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
+
+function offsetDateStr(daysOffset: number): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + daysOffset);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const _today = offsetDateStr(0);
+
 export const SEED_MEMBERS: Member[] = [
   // Mensualidades Activas
   {
@@ -17,16 +32,16 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Carlos Mendoza Silva',
     email: 'carlos.mendoza@gmail.com',
     phone: '+57 312 458 9012',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+    birthDate: `1995-${_todayMMDD}`, // Cumpleañero del día de hoy
     gender: 'M',
     planType: 'mensualidad',
     status: 'activo',
-    startDate: '2026-11-01',
-    endDate: '2026-12-01',
+    startDate: offsetDateStr(-15),
+    endDate: offsetDateStr(15),
     emergencyContact: { name: 'Marta Silva', phone: '+57 310 998 7766' },
     notes: 'Entrena temprano. Objetivo: Ganancia de masa muscular.',
-    createdAt: '2026-08-15',
-    lastCheckIn: '2026-11-17T07:15:00',
+    createdAt: offsetDateStr(-90),
+    lastCheckIn: `${_today}T07:15:00`,
   },
   {
     id: 'MEM-002',
@@ -34,16 +49,16 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Valentina Ríos Castro',
     email: 'valen.rios@hotmail.com',
     phone: '+57 320 890 1234',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200',
+    birthDate: '1998-06-15',
     gender: 'F',
     planType: 'mensualidad',
     status: 'activo',
-    startDate: '2026-11-10',
-    endDate: '2026-12-10',
+    startDate: offsetDateStr(-7),
+    endDate: offsetDateStr(23),
     emergencyContact: { name: 'Jorge Ríos', phone: '+57 315 443 2211' },
     notes: 'Asiste a clases de spinning y funcional.',
-    createdAt: '2026-05-10',
-    lastCheckIn: '2026-11-17T08:30:00',
+    createdAt: offsetDateStr(-120),
+    lastCheckIn: `${_today}T08:30:00`,
   },
   {
     id: 'MEM-003',
@@ -51,16 +66,15 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Mariana Restrepo Duque',
     email: 'marianita.restrepo@gmail.com',
     phone: '+57 301 234 5678',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=200',
     gender: 'F',
     planType: 'mensualidad',
     status: 'activo',
-    startDate: '2026-11-05',
-    endDate: '2026-12-05',
+    startDate: offsetDateStr(-12),
+    endDate: offsetDateStr(78),
     emergencyContact: { name: 'Clara Duque', phone: '+57 311 776 5544' },
     notes: 'Plan trimestral pagado.',
-    createdAt: '2026-03-20',
-    lastCheckIn: '2026-11-16T18:45:00',
+    createdAt: offsetDateStr(-150),
+    lastCheckIn: `${offsetDateStr(-1)}T18:45:00`,
   },
   {
     id: 'MEM-004',
@@ -68,14 +82,13 @@ export const SEED_MEMBERS: Member[] = [
     name: 'David Ospina Henao',
     email: 'david.ospina@yahoo.es',
     phone: '+57 318 654 3210',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'mensualidad',
     status: 'activo',
-    startDate: '2026-11-15',
-    endDate: '2026-12-15',
-    createdAt: '2026-09-01',
-    lastCheckIn: '2026-11-17T06:05:00',
+    startDate: offsetDateStr(-2),
+    endDate: offsetDateStr(28),
+    createdAt: offsetDateStr(-60),
+    lastCheckIn: `${_today}T06:05:00`,
   },
 
   // Mensualidades POR VENCER (<= 3 días para alertar)
@@ -85,16 +98,15 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Daniel Gómez Arango',
     email: 'daniel.gomez@outlook.com',
     phone: '+57 311 234 9876',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'mensualidad',
     status: 'por_vencer',
-    startDate: '2026-10-19',
-    endDate: '2026-11-19', // Vence en 2 días!
+    startDate: offsetDateStr(-28),
+    endDate: offsetDateStr(2), // Vence en 2 días
     emergencyContact: { name: 'Sandra Arango', phone: '+57 314 332 1100' },
     notes: 'Le interesa renovar con plan semestral.',
-    createdAt: '2026-07-12',
-    lastCheckIn: '2026-11-16T19:10:00',
+    createdAt: offsetDateStr(-90),
+    lastCheckIn: `${offsetDateStr(-1)}T19:10:00`,
   },
   {
     id: 'MEM-006',
@@ -102,16 +114,15 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Camila Morales Vega',
     email: 'camila.morales@gmail.com',
     phone: '+57 314 876 5432',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=200',
     gender: 'F',
     planType: 'mensualidad',
     status: 'por_vencer',
-    startDate: '2026-10-18',
-    endDate: '2026-11-18', // Vence mañana!
+    startDate: offsetDateStr(-29),
+    endDate: offsetDateStr(1), // Vence mañana
     emergencyContact: { name: 'Raúl Morales', phone: '+57 316 554 3322' },
     notes: 'Estudiante universitaria (aplica descuento).',
-    createdAt: '2026-09-18',
-    lastCheckIn: '2026-11-17T12:30:00',
+    createdAt: offsetDateStr(-60),
+    lastCheckIn: `${_today}T12:30:00`,
   },
 
   // Mensualidades VENCIDAS (Acceso denegado)
@@ -121,16 +132,15 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Sebastián Herrera Ruiz',
     email: 'sebas.herrera@hotmail.com',
     phone: '+57 317 890 2345',
-    avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'mensualidad',
     status: 'vencido',
-    startDate: '2026-10-13',
-    endDate: '2026-11-13', // Venció hace 4 días
+    startDate: offsetDateStr(-34),
+    endDate: offsetDateStr(-4), // Venció hace 4 días
     emergencyContact: { name: 'Patricia Ruiz', phone: '+57 312 887 6655' },
     notes: 'Estaba de viaje la semana pasada.',
-    createdAt: '2026-04-13',
-    lastCheckIn: '2026-11-12T17:00:00',
+    createdAt: offsetDateStr(-120),
+    lastCheckIn: `${offsetDateStr(-5)}T17:00:00`,
   },
   {
     id: 'MEM-008',
@@ -138,14 +148,13 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Andrés Felipe Castro',
     email: 'andres.f.castro@gmail.com',
     phone: '+57 300 456 7890',
-    avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'mensualidad',
     status: 'vencido',
-    startDate: '2026-10-05',
-    endDate: '2026-11-05', // Venció hace 12 días
-    createdAt: '2026-01-10',
-    lastCheckIn: '2026-11-04T18:20:00',
+    startDate: offsetDateStr(-42),
+    endDate: offsetDateStr(-12), // Venció hace 12 días
+    createdAt: offsetDateStr(-180),
+    lastCheckIn: `${offsetDateStr(-13)}T18:20:00`,
   },
 
   // Tiqueteras (Paquetes de entradas)
@@ -155,18 +164,17 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Mateo Londoño Echeverri',
     email: 'mateo.londono@gmail.com',
     phone: '+57 315 678 1234',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'tiquetera',
     status: 'activo',
-    startDate: '2026-11-02',
-    endDate: '2026-12-31',
+    startDate: offsetDateStr(-15),
+    endDate: offsetDateStr(45),
     totalCredits: 12,
     remainingCredits: 8, // 8 entradas disponibles
     emergencyContact: { name: 'Alonso Londoño', phone: '+57 318 998 1122' },
     notes: 'Viene 2 días por semana.',
-    createdAt: '2026-06-15',
-    lastCheckIn: '2026-11-15T19:30:00',
+    createdAt: offsetDateStr(-100),
+    lastCheckIn: `${offsetDateStr(-2)}T19:30:00`,
   },
   {
     id: 'MEM-010',
@@ -174,18 +182,17 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Laura Sofía Salazar',
     email: 'laura.salazar@yahoo.com',
     phone: '+57 313 789 4561',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
     gender: 'F',
     planType: 'tiquetera',
     status: 'por_vencer',
-    startDate: '2026-10-15',
-    endDate: '2026-12-15',
+    startDate: offsetDateStr(-30),
+    endDate: offsetDateStr(30),
     totalCredits: 20,
-    remainingCredits: 2, // Quedan solo 2 créditos!
+    remainingCredits: 2, // Quedan solo 2 entradas
     emergencyContact: { name: 'Gloria Salazar', phone: '+57 310 445 6677' },
-    notes: 'Excelente adherencia a clases de CrossFit.',
-    createdAt: '2026-07-01',
-    lastCheckIn: '2026-11-16T08:00:00',
+    notes: 'Excelente adherencia a clases funcionales.',
+    createdAt: offsetDateStr(-90),
+    lastCheckIn: `${offsetDateStr(-1)}T08:00:00`,
   },
   {
     id: 'MEM-011',
@@ -193,17 +200,16 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Santiago Peña Marín',
     email: 'santiago.pena@gmail.com',
     phone: '+57 319 876 5432',
-    avatar: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'tiquetera',
     status: 'vencido',
-    startDate: '2026-10-01',
-    endDate: '2026-12-01',
+    startDate: offsetDateStr(-45),
+    endDate: offsetDateStr(15),
     totalCredits: 8,
-    remainingCredits: 0, // 0 créditos restantes -> Acceso denegado!
-    notes: 'Consumió su último tiquete ayer.',
-    createdAt: '2026-08-20',
-    lastCheckIn: '2026-11-16T17:15:00',
+    remainingCredits: 0, // 0 entradas restantes
+    notes: 'Consumió su última entrada ayer.',
+    createdAt: offsetDateStr(-80),
+    lastCheckIn: `${offsetDateStr(-1)}T17:15:00`,
   },
   {
     id: 'MEM-012',
@@ -211,16 +217,15 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Isabella Vargas Botero',
     email: 'isabella.vargas@outlook.com',
     phone: '+57 316 234 8901',
-    avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&q=80&w=200',
     gender: 'F',
     planType: 'tiquetera',
     status: 'activo',
-    startDate: '2026-11-08',
-    endDate: '2026-12-28',
+    startDate: offsetDateStr(-10),
+    endDate: offsetDateStr(50),
     totalCredits: 12,
     remainingCredits: 6,
-    createdAt: '2026-10-01',
-    lastCheckIn: '2026-11-17T10:15:00',
+    createdAt: offsetDateStr(-40),
+    lastCheckIn: `${_today}T10:15:00`,
   },
   {
     id: 'MEM-013',
@@ -228,34 +233,32 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Esteban Cruz Naranjo',
     email: 'esteban.cruz@gmail.com',
     phone: '+57 312 908 1726',
-    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'tiquetera',
     status: 'activo',
-    startDate: '2026-11-12',
-    endDate: '2027-01-12',
+    startDate: offsetDateStr(-5),
+    endDate: offsetDateStr(55),
     totalCredits: 15,
     remainingCredits: 12,
-    createdAt: '2026-11-12',
-    lastCheckIn: '2026-11-17T06:45:00',
+    createdAt: offsetDateStr(-5),
+    lastCheckIn: `${_today}T06:45:00`,
   },
 
-  // Pases Diarios (Drop-In)
+  // Pases por Día
   {
     id: 'MEM-014',
     documentId: '1088765432',
     name: 'Julián Barbosa Cardona',
     email: 'julian.barbosa@gmail.com',
     phone: '+57 321 654 9870',
-    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'diario',
     status: 'activo',
-    startDate: '2026-11-17',
-    endDate: '2026-11-17', // Válido hoy
-    notes: 'Turista de paso por la ciudad.',
-    createdAt: '2026-11-17',
-    lastCheckIn: '2026-11-17T08:00:00',
+    startDate: _today,
+    endDate: _today, // Válido hoy
+    notes: 'Visitante de paso por la ciudad.',
+    createdAt: _today,
+    lastCheckIn: `${_today}T08:00:00`,
   },
   {
     id: 'MEM-015',
@@ -263,15 +266,14 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Andrea Jaramillo Toro',
     email: 'andrea.jara@hotmail.com',
     phone: '+57 318 432 1987',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=200',
     gender: 'F',
     planType: 'diario',
     status: 'activo',
-    startDate: '2026-11-17',
-    endDate: '2026-11-17', // Válido hoy
+    startDate: _today,
+    endDate: _today, // Válido hoy
     notes: 'Invitada por Valentina Ríos.',
-    createdAt: '2026-11-17',
-    lastCheckIn: '2026-11-17T09:15:00',
+    createdAt: _today,
+    lastCheckIn: `${_today}T09:15:00`,
   },
   {
     id: 'MEM-016',
@@ -279,15 +281,14 @@ export const SEED_MEMBERS: Member[] = [
     name: 'Nicolás Cárdenas Pardo',
     email: 'nicolas.cardenas@gmail.com',
     phone: '+57 302 987 6543',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=200',
     gender: 'M',
     planType: 'diario',
     status: 'vencido',
-    startDate: '2026-11-16',
-    endDate: '2026-11-16', // Fue de ayer
-    notes: 'Drop-in de ayer.',
-    createdAt: '2026-11-16',
-    lastCheckIn: '2026-11-16T16:00:00',
+    startDate: offsetDateStr(-1),
+    endDate: offsetDateStr(-1), // Fue de ayer
+    notes: 'Pase por día de ayer.',
+    createdAt: offsetDateStr(-1),
+    lastCheckIn: `${offsetDateStr(-1)}T16:00:00`,
   },
 ];
 
@@ -298,9 +299,9 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'David Ospina Henao',
     documentId: '1098765432',
     planType: 'mensualidad',
-    timestamp: '2026-11-17T06:05:12',
+    timestamp: `${_today}T06:05:12`,
     status: 'permitido',
-    reason: 'Acceso autorizado - 28 días restantes',
+    reason: 'Entrada autorizada - 28 días restantes',
     remainingDays: 28,
   },
   {
@@ -309,9 +310,9 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Esteban Cruz Naranjo',
     documentId: '1049876321',
     planType: 'tiquetera',
-    timestamp: '2026-11-17T06:45:22',
+    timestamp: `${_today}T06:45:22`,
     status: 'permitido',
-    reason: 'Acceso autorizado - Tiquetera descontada',
+    reason: 'Entrada autorizada - 1 entrada descontada',
     remainingCredits: 12,
   },
   {
@@ -320,10 +321,10 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Carlos Mendoza Silva',
     documentId: '1017234890',
     planType: 'mensualidad',
-    timestamp: '2026-11-17T07:15:45',
+    timestamp: `${_today}T07:15:45`,
     status: 'permitido',
-    reason: 'Acceso autorizado - 14 días restantes',
-    remainingDays: 14,
+    reason: 'Entrada autorizada - 15 días restantes',
+    remainingDays: 15,
   },
   {
     id: 'CHK-104',
@@ -331,9 +332,9 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Julián Barbosa Cardona',
     documentId: '1088765432',
     planType: 'diario',
-    timestamp: '2026-11-17T08:00:04',
+    timestamp: `${_today}T08:00:04`,
     status: 'permitido',
-    reason: 'Pase diario verificado',
+    reason: 'Pase por día verificado',
     remainingDays: 0,
   },
   {
@@ -342,9 +343,9 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Valentina Ríos Castro',
     documentId: '1020456123',
     planType: 'mensualidad',
-    timestamp: '2026-11-17T08:30:19',
+    timestamp: `${_today}T08:30:19`,
     status: 'permitido',
-    reason: 'Acceso autorizado - 23 días restantes',
+    reason: 'Entrada autorizada - 23 días restantes',
     remainingDays: 23,
   },
   {
@@ -353,9 +354,9 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Andrea Jaramillo Toro',
     documentId: '1097654321',
     planType: 'diario',
-    timestamp: '2026-11-17T09:15:33',
+    timestamp: `${_today}T09:15:33`,
     status: 'permitido',
-    reason: 'Pase diario verificado',
+    reason: 'Pase por día verificado',
     remainingDays: 0,
   },
   {
@@ -364,9 +365,9 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Isabella Vargas Botero',
     documentId: '1036549870',
     planType: 'tiquetera',
-    timestamp: '2026-11-17T10:15:10',
+    timestamp: `${_today}T10:15:10`,
     status: 'permitido',
-    reason: 'Acceso autorizado - Tiquetera descontada',
+    reason: 'Entrada autorizada - 1 entrada descontada',
     remainingCredits: 6,
   },
   {
@@ -375,32 +376,10 @@ export const SEED_CHECKINS: CheckInRecord[] = [
     memberName: 'Camila Morales Vega',
     documentId: '1035678912',
     planType: 'mensualidad',
-    timestamp: '2026-11-17T12:30:44',
+    timestamp: `${_today}T12:30:44`,
     status: 'permitido',
-    reason: 'Acceso con alerta: Vence mañana (1 día restante)',
+    reason: 'Entrada con aviso: Vence mañana (1 día restante)',
     remainingDays: 1,
-  },
-  {
-    id: 'CHK-109',
-    memberId: 'MEM-011',
-    memberName: 'Santiago Peña Marín',
-    documentId: '1019876543',
-    planType: 'tiquetera',
-    timestamp: '2026-11-17T14:10:02',
-    status: 'denegado',
-    reason: 'Sin saldo de tiquetes disponibles (0 créditos restantes)',
-    remainingCredits: 0,
-  },
-  {
-    id: 'CHK-110',
-    memberId: 'MEM-007',
-    memberName: 'Sebastián Herrera Ruiz',
-    documentId: '1015678234',
-    planType: 'mensualidad',
-    timestamp: '2026-11-17T15:20:18',
-    status: 'denegado',
-    reason: 'Membresía mensual vencida hace 4 días (Venció el 13 Nov 2026)',
-    remainingDays: -4,
   },
 ];
 
@@ -414,7 +393,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 14,
     minStock: 4,
     sku: 'SUP-WHEY-01',
-    image: 'https://images.unsplash.com/photo-1579722821273-0f6c7d44362f?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-002',
@@ -425,7 +403,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 22,
     minStock: 5,
     sku: 'SUP-CREA-02',
-    image: 'https://images.unsplash.com/photo-1593095948071-474c5cc2989d?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-003',
@@ -436,7 +413,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 9,
     minStock: 3,
     sku: 'SUP-C4-03',
-    image: 'https://images.unsplash.com/photo-1546483875-ad9014c88eba?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-004',
@@ -447,7 +423,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 45,
     minStock: 12,
     sku: 'BEB-GAT-01',
-    image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-005',
@@ -458,7 +433,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 60,
     minStock: 15,
     sku: 'BEB-AGU-02',
-    image: 'https://images.unsplash.com/photo-1548839140-29a749e1bc4e?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-006',
@@ -469,7 +443,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 18,
     minStock: 6,
     sku: 'BEB-MON-03',
-    image: 'https://images.unsplash.com/photo-1622543925917-763c34d1a86e?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-007',
@@ -480,7 +453,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 28,
     minStock: 8,
     sku: 'SNK-QST-01',
-    image: 'https://images.unsplash.com/photo-1622484216850-8438258e72ef?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-008',
@@ -491,7 +463,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 11,
     minStock: 3,
     sku: 'ACC-GUA-01',
-    image: 'https://images.unsplash.com/photo-1583473848882-f9a5bc7fd2ee?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-009',
@@ -502,7 +473,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 8,
     minStock: 2,
     sku: 'ACC-STR-02',
-    image: 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&q=80&w=200',
   },
   {
     id: 'PRD-010',
@@ -513,7 +483,6 @@ export const SEED_PRODUCTS: Product[] = [
     stock: 15,
     minStock: 4,
     sku: 'ACC-SHK-03',
-    image: 'https://images.unsplash.com/photo-1594882645126-14020914d58d?auto=format&fit=crop&q=80&w=200',
   },
 ];
 

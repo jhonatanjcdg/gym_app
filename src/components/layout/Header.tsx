@@ -2,16 +2,19 @@ import React, { useState, useEffect } from 'react';
 import {
   Volume2,
   VolumeX,
-  RotateCcw,
   ShieldCheck,
-  UserCheck,
   Zap,
   Menu,
   Clock,
   Sparkles,
-  Cloud,
-  CloudUpload,
+  HardDrive,
   RefreshCw,
+  Sun,
+  Moon,
+  FileText,
+  Lock,
+  Building2,
+  WifiOff,
 } from 'lucide-react';
 import { useGym } from '../../context/GymContext';
 
@@ -20,6 +23,9 @@ interface HeaderProps {
   onOpenQuickCheckIn: () => void;
   onOpenDailyPass: () => void;
   onOpenCloudSync: () => void;
+  onOpenExportPdf: () => void;
+  onOpenSecuritySettings: () => void;
+  onOpenGymProfile: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -27,28 +33,40 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenQuickCheckIn,
   onOpenDailyPass,
   onOpenCloudSync,
+  onOpenExportPdf,
+  onOpenSecuritySettings,
+  onOpenGymProfile,
 }) => {
   const {
-    currentRole,
-    setCurrentRole,
     soundEnabled,
     setSoundEnabled,
-    resetToSeedData,
+    isOnline,
     cloudSyncStatus,
     isSyncingCloud,
-    pendingChangesCount,
+    lastLocalBackupAt,
+    theme,
+    toggleTheme,
+    authConfig,
   } = useGym();
   const [timeStr, setTimeStr] = useState<string>('');
+  const [dateStr, setDateStr] = useState<string>('');
 
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
       setTimeStr(
-        now.toLocaleTimeString('es-ES', {
+        now.toLocaleTimeString('es-CO', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
           hour12: true,
+        })
+      );
+      setDateStr(
+        now.toLocaleDateString('es-CO', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
         })
       );
     };
@@ -71,9 +89,9 @@ export const Header: React.FC<HeaderProps> = ({
 
         <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400 bg-dark-900/90 border border-slate-800 px-3 py-1.5 rounded-full">
           <Clock className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-          <span className="font-mono text-slate-200">{timeStr || '17:44 PM'}</span>
+          <span className="font-mono text-slate-200">{timeStr}</span>
           <span className="text-slate-600">|</span>
-          <span className="text-slate-400">17 Nov 2026</span>
+          <span className="text-slate-400 capitalize">{dateStr}</span>
         </div>
       </div>
 
@@ -82,10 +100,10 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onOpenQuickCheckIn}
           className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold transition-all hover:scale-105 active:scale-95"
-          title="Abrir terminal de acceso"
+          title="Ir a Control de Asistencia"
         >
           <Zap className="w-4 h-4 text-emerald-400" />
-          <span>Torniquete Check-in</span>
+          <span>Control de Asistencia</span>
           <kbd className="hidden xl:inline px-1.5 py-0.5 text-[10px] bg-emerald-500/20 rounded text-emerald-300 font-mono">
             F2
           </kbd>
@@ -96,60 +114,90 @@ export const Header: React.FC<HeaderProps> = ({
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-dark-950 text-xs font-bold shadow-neon-green hover:brightness-110 active:scale-95 transition-all"
         >
           <Sparkles className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">+ Pase Diario</span>
-          <span className="sm:hidden">+ Diario</span>
+          <span className="hidden sm:inline">+ Pase / Clase</span>
+          <span className="sm:hidden">+ Pase</span>
         </button>
       </div>
 
-      {/* Right: Role Switcher & Audio Controls */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Role Switcher Pill */}
-        <div className="flex items-center bg-dark-900 border border-slate-800 rounded-xl p-1">
-          <button
-            onClick={() => setCurrentRole('admin')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              currentRole === 'admin'
-                ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Modo Administrador: Acceso total a finanzas, configuración y socios"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Admin</span>
-          </button>
-          <button
-            onClick={() => setCurrentRole('staff')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              currentRole === 'staff'
-                ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 text-cyan-400 border border-cyan-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Modo Recepción / Entrenador: Check-in, ventas básicas y rutinas (Finanzas protegidas)"
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Recepción</span>
-          </button>
-        </div>
+      {/* Right: Gym Profile, PDF, Security, Theme Switcher, Cloud & Audio Controls */}
+      <div className="flex items-center gap-2 sm:gap-2.5">
+        {/* Gym Business Profile Settings */}
+        <button
+          onClick={onOpenGymProfile}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-dark-900 border border-slate-800 text-slate-300 hover:text-white hover:border-cyan-500/40 text-xs font-semibold transition-all shadow-sm"
+          title="Configurar datos del gimnasio y ticket térmico"
+        >
+          <Building2 className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="hidden xl:inline">Mi Gimnasio y Precios</span>
+        </button>
 
-        {/* Cloud Sync Status Pill */}
+        {/* Export PDF Button */}
+        <button
+          onClick={onOpenExportPdf}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-dark-900 border border-slate-800 text-slate-300 hover:text-white hover:border-emerald-500/40 text-xs font-semibold transition-all shadow-sm"
+          title="Exportar reportes en PDF"
+        >
+          <FileText className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="hidden lg:inline">Reportes PDF</span>
+        </button>
+
+        {/* Security / Login Settings */}
+        <button
+          onClick={onOpenSecuritySettings}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
+            authConfig.enabled
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+              : 'bg-dark-900 border-slate-800 text-slate-400 hover:text-slate-200'
+          }`}
+          title="Ajustes de Seguridad y Clave de Acceso"
+        >
+          {authConfig.enabled ? (
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+          ) : (
+            <Lock className="w-3.5 h-3.5 text-slate-500" />
+          )}
+          <span className="hidden xl:inline">Seguridad</span>
+        </button>
+
+        {/* Theme Switcher (Claro / Oscuro) */}
+        <button
+          onClick={toggleTheme}
+          className="p-2 rounded-xl bg-dark-900 border border-slate-800 text-slate-300 hover:text-amber-400 hover:border-amber-500/40 transition-all"
+          title={theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+          aria-label="Cambiar tema"
+        >
+          {theme === 'dark' ? (
+            <Sun className="w-4 h-4 text-amber-400" />
+          ) : (
+            <Moon className="w-4 h-4 text-cyan-500" />
+          )}
+        </button>
+
+        {/* Local Backup & Offline Status Pill */}
         <button
           onClick={onOpenCloudSync}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
-            cloudSyncStatus === 'synced'
+            !isOnline
+              ? 'bg-dark-900 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10'
+              : cloudSyncStatus === 'synced' || cloudSyncStatus === 'local_only'
               ? 'bg-dark-900 border-slate-800 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400'
               : 'bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20'
           }`}
-          title="Seguridad: Copia Local Excel + Sincronización en la Nube"
+          title={
+            lastLocalBackupAt
+              ? `Respaldos locales automáticos activos • Última copia: ${new Date(lastLocalBackupAt).toLocaleTimeString('es-CO')}`
+              : 'Respaldos locales automáticos y exportación a Excel'
+          }
         >
           {isSyncingCloud ? (
             <RefreshCw className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
-          ) : cloudSyncStatus === 'synced' ? (
-            <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+          ) : !isOnline ? (
+            <WifiOff className="w-3.5 h-3.5 text-emerald-400" />
           ) : (
-            <CloudUpload className="w-3.5 h-3.5 text-amber-400 animate-bounce" />
+            <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
           )}
           <span className="hidden md:inline">
-            {isSyncingCloud ? 'Subiendo...' : cloudSyncStatus === 'synced' ? 'Nube OK' : `${pendingChangesCount} pendientes`}
+            {isSyncingCloud ? 'Guardando...' : !isOnline ? 'Offline • Local OK' : 'Respaldos OK'}
           </span>
         </button>
 
@@ -165,20 +213,6 @@ export const Header: React.FC<HeaderProps> = ({
           aria-label="Alternar sonido"
         >
           {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-        </button>
-
-        {/* Reset Demo Data Button */}
-        <button
-          onClick={() => {
-            if (window.confirm('¿Restablecer los datos de demostración a su estado inicial?')) {
-              resetToSeedData();
-            }
-          }}
-          className="p-2 rounded-xl bg-dark-900 border border-slate-800 text-slate-400 hover:text-amber-400 hover:border-amber-500/40 transition-colors"
-          title="Restablecer datos de prueba"
-          aria-label="Restablecer datos"
-        >
-          <RotateCcw className="w-4 h-4" />
         </button>
       </div>
     </header>

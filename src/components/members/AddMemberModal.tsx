@@ -1,8 +1,18 @@
-import React, { useState } from 'react';
-import { UserPlus, Calendar, Ticket, Zap, DollarSign, Wallet, CreditCard } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { UserPlus } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useGym } from '../../context/GymContext';
 import { PlanType, PaymentMethod } from '../../types';
+import { printMembershipTicket } from '../../utils/thermalReceipt';
+import { makeReceiptNumber } from '../../utils/idUtils';
+import {
+  addDaysToDateStr,
+  getDaysRemaining,
+  getTodayLocalStr,
+  normalizeText,
+} from '../../utils/formatters';
+import { MemberPlanSection } from './add/MemberPlanSection';
+import { MemberPaymentMode, MemberPaymentSection } from './add/MemberPaymentSection';
 
 interface AddMemberModalProps {
   isOpen: boolean;
@@ -10,69 +20,208 @@ interface AddMemberModalProps {
 }
 
 export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose }) => {
-  const { addMember } = useGym();
+  const { addMember, members, gymProfile } = useGym();
+
+  const defaultBiweekly = gymProfile.defaultBiweeklyPrice ?? 65000;
+  const defaultMonthly = gymProfile.defaultMonthlyPrice ?? 110000;
+  const defaultQuarterly = gymProfile.defaultQuarterlyPrice ?? 300000;
+  const defaultAnnual = gymProfile.defaultAnnualPrice ?? 1050000;
+  const defaultDaily = gymProfile.defaultDailyPassPrice ?? 4000;
+  const defaultTiqCredits = gymProfile.defaultTiqueteraCredits ?? 12;
+  const defaultTiqPrice = gymProfile.defaultTiqueteraPrice ?? 120000;
+  const defaultTiqValidity = gymProfile.defaultTiqueteraValidityDays ?? 60;
 
   const [name, setName] = useState('');
   const [documentId, setDocumentId] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   const [gender, setGender] = useState<'M' | 'F' | 'Otro'>('M');
-  const [planType, setPlanType] = useState<PlanType>('mensualidad');
+  const [planType, setPlanType] = useState<PlanType>('tiquetera');
+  const [formError, setFormError] = useState<string | null>(null);
 
-  // Plan specifics
+  const [startDate, setStartDate] = useState<string>(() => getTodayLocalStr());
   const [durationDays, setDurationDays] = useState<number>(30);
-  const [credits, setCredits] = useState<number>(12);
-  const [amount, setAmount] = useState<number>(110000);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Transferencia / Nequi / Daviplata');
+  const [endDate, setEndDate] = useState<string>(() => addDaysToDateStr(defaultTiqValidity));
 
-  // Emergency contact & notes
+  const [totalCredits, setTotalCredits] = useState<number>(defaultTiqCredits);
+  const [remainingCredits, setRemainingCredits] = useState<number>(defaultTiqCredits);
+  const [remainingEditedManually, setRemainingEditedManually] = useState<boolean>(false);
+
+  const [amount, setAmount] = useState<number>(defaultTiqPrice);
+  const [paymentMode, setPaymentMode] = useState<MemberPaymentMode>('paid_today');
+  const [paidNowAmount, setPaidNowAmount] = useState<number>(0);
+  const [pendingNote, setPendingNote] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Efectivo');
+
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [shouldPrintTicket, setShouldPrintTicket] = useState<boolean>(false);
+  const [autoCheckIn, setAutoCheckIn] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const today = getTodayLocalStr();
+    setFormError(null);
+    setStartDate(today);
+    setPlanType('tiquetera');
+    setDurationDays(30);
+    setEndDate(addDaysToDateStr(defaultTiqValidity, today));
+    setTotalCredits(defaultTiqCredits);
+    setRemainingCredits(defaultTiqCredits);
+    setRemainingEditedManually(false);
+    setAmount(defaultTiqPrice);
+    setPaymentMode('paid_today');
+    setPaidNowAmount(0);
+    setPendingNote('');
+    setAutoCheckIn(true);
+  }, [isOpen, defaultTiqCredits, defaultTiqPrice, defaultTiqValidity]);
 
   const handlePlanTypeChange = (type: PlanType) => {
     setPlanType(type);
+    const today = getTodayLocalStr();
     if (type === 'mensualidad') {
       setDurationDays(30);
-      setAmount(110000);
+      setEndDate(addDaysToDateStr(30, startDate || today));
+      setAmount(defaultMonthly);
     } else if (type === 'tiquetera') {
-      setCredits(12);
-      setAmount(120000);
+      setTotalCredits(defaultTiqCredits);
+      setRemainingCredits(defaultTiqCredits);
+      setRemainingEditedManually(false);
+      setEndDate(addDaysToDateStr(defaultTiqValidity, startDate || today));
+      setAmount(defaultTiqPrice);
     } else {
       setDurationDays(1);
-      setAmount(20000);
+      setStartDate(today);
+      setEndDate(today);
+      setAmount(defaultDaily);
     }
   };
 
+  const handleDurationDaysChange = (days: number) => {
+    const safeDays = Math.max(1, days || 1);
+    setDurationDays(safeDays);
+    setEndDate(addDaysToDateStr(safeDays, startDate || getTodayLocalStr()));
+  };
+
+  const handleStartDateChange = (newStart: string) => {
+    setStartDate(newStart);
+    if (planType === 'mensualidad' && newStart) {
+      setEndDate(addDaysToDateStr(durationDays, newStart));
+    } else if (planType === 'tiquetera' && newStart) {
+      setEndDate(addDaysToDateStr(defaultTiqValidity, newStart));
+    } else if (planType === 'diario' && newStart) {
+      setEndDate(newStart);
+    }
+  };
+
+  const handleEndDateChange = (newEnd: string) => {
+    setEndDate(newEnd);
+    if (newEnd && startDate) {
+      const s = new Date(`${startDate}T00:00:00`);
+      const e = new Date(`${newEnd}T00:00:00`);
+      const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+      if (!isNaN(diff) && diff >= 0) {
+        setDurationDays(Math.max(1, diff));
+      }
+    }
+  };
+
+  const handleTotalCreditsChange = (val: number) => {
+    const safe = Math.max(1, val || 1);
+    setTotalCredits(safe);
+    if (!remainingEditedManually || remainingCredits > safe) {
+      setRemainingCredits(safe);
+    }
+  };
+
+  const unitCreditPrice =
+    defaultTiqCredits > 0 ? Math.round(defaultTiqPrice / defaultTiqCredits / 1000) * 1000 : 10000;
+  const tiqueteraPresets = Array.from(new Set([8, defaultTiqCredits, 16, 20]))
+    .sort((a, b) => a - b)
+    .slice(0, 4)
+    .map(c => ({
+      credits: c,
+      label: `${c} Entradas`,
+      cost: c === defaultTiqCredits ? defaultTiqPrice : Math.max(1000, c * unitCreditPrice),
+    }));
+
+  const daysFromToday = endDate ? getDaysRemaining(endDate) : 0;
+  const pendingBalance =
+    paymentMode === 'pay_later' ? Math.max(0, amount - Math.max(0, paidNowAmount)) : 0;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !documentId.trim()) return;
+    setFormError(null);
 
-    const startDate = new Date().toISOString().split('T')[0];
-    const end = new Date();
+    const cleanName = name.trim();
+    const cleanDoc = documentId.trim();
 
-    if (planType === 'mensualidad') {
-      end.setDate(end.getDate() + durationDays);
-    } else if (planType === 'tiquetera') {
-      end.setDate(end.getDate() + 60); // 60 days validity
-    } else {
-      // Diario
+    if (cleanName.length < 2) {
+      setFormError('Por favor escribe el nombre completo del cliente (mínimo 2 letras).');
+      return;
     }
 
-    const endDate = end.toISOString().split('T')[0];
+    const normalizedNewName = normalizeText(cleanName).replace(/\s+/g, ' ');
+    const duplicateName = members.find(
+      m => normalizeText(m.name).replace(/\s+/g, ' ') === normalizedNewName
+    );
+    if (duplicateName) {
+      setFormError(
+        `Ya existe un cliente registrado con el nombre "${duplicateName.name}". Usa un nombre distinto o agrega un apellido.`
+      );
+      return;
+    }
 
-    addMember(
+    if (cleanDoc.length > 0) {
+      const existing = members.find(
+        m => m.documentId && m.documentId.trim().toLowerCase() === cleanDoc.toLowerCase()
+      );
+      if (existing) {
+        setFormError(`Ya existe un cliente registrado con la cédula "${cleanDoc}" (${existing.name}).`);
+        return;
+      }
+    }
+
+    if (birthDate && new Date(birthDate) > new Date()) {
+      setFormError('La fecha de nacimiento no puede estar en el futuro.');
+      return;
+    }
+
+    if (!endDate) {
+      setFormError('Por favor selecciona la fecha de vencimiento del plan.');
+      return;
+    }
+
+    if (amount < 0 || isNaN(amount)) {
+      setFormError('El valor del plan no puede ser negativo.');
+      return;
+    }
+
+    if (paymentMode === 'pay_later' && paidNowAmount < 0) {
+      setFormError('El abono inicial no puede ser negativo.');
+      return;
+    }
+
+    if (planType === 'tiquetera' && (totalCredits < 1 || remainingCredits < 0)) {
+      setFormError('Verifica las entradas totales y disponibles de la tiquetera.');
+      return;
+    }
+
+    const createdMember = addMember(
       {
-        name: name.trim(),
-        documentId: documentId.trim(),
-        phone: phone.trim() || '+57 300 000 0000',
-        email: email.trim() || `${documentId.trim()}@cliente.com`,
+        name: cleanName,
+        documentId: cleanDoc,
+        phone: phone.trim(),
+        email: email.trim(),
+        birthDate: birthDate || undefined,
         gender,
         planType,
-        startDate,
+        startDate: startDate || getTodayLocalStr(),
         endDate,
-        totalCredits: planType === 'tiquetera' ? credits : undefined,
-        remainingCredits: planType === 'tiquetera' ? credits : undefined,
+        totalCredits: planType === 'tiquetera' ? totalCredits : undefined,
+        remainingCredits: planType === 'tiquetera' ? remainingCredits : undefined,
         emergencyContact: emergencyName.trim()
           ? { name: emergencyName.trim(), phone: emergencyPhone.trim() }
           : undefined,
@@ -81,15 +230,53 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
       {
         amount,
         paymentMethod,
+        mode: paymentMode,
+        paidNowAmount: paymentMode === 'pay_later' ? paidNowAmount : undefined,
+        pendingNote: paymentMode === 'pay_later' ? pendingNote : undefined,
+        autoCheckIn,
       }
     );
 
-    // Reset and close
+    const cashPaidToday =
+      paymentMode === 'paid_today'
+        ? amount
+        : paymentMode === 'pay_later'
+        ? Math.max(0, paidNowAmount)
+        : 0;
+
+    if (shouldPrintTicket && cashPaidToday > 0) {
+      printMembershipTicket({
+        member: createdMember,
+        transaction: {
+          id: `TRX-${Date.now()}`,
+          receiptNumber: makeReceiptNumber('REC'),
+          date: new Date().toISOString(),
+          type: 'ingreso',
+          category:
+            planType === 'mensualidad'
+              ? 'Membresía'
+              : planType === 'tiquetera'
+              ? 'Tiquetera'
+              : 'Pase Diario',
+          amount: cashPaidToday,
+          paymentMethod,
+          description: `Inscripción ${planType} - ${createdMember.name}`,
+          memberId: createdMember.id,
+          memberName: createdMember.name,
+        },
+        gymConfig: gymProfile,
+      });
+    }
+
     setName('');
     setDocumentId('');
     setPhone('');
     setEmail('');
+    setBirthDate('');
+    setEmergencyName('');
+    setEmergencyPhone('');
     setNotes('');
+    setPendingNote('');
     onClose();
   };
 
@@ -97,12 +284,18 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Nuevo Registro de Socio"
-      subtitle="Alta de cliente con suscripción por tiempo, tiquetera o pase diario"
+      title="Registrar Nuevo Cliente"
+      subtitle="Inscribe un cliente nuevo o pásalo desde tu cuaderno con días, fechas y entradas personalizadas"
       maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Personal info */}
+        {formError && (
+          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs font-bold text-rose-300">
+            ⚠️ {formError}
+          </div>
+        )}
+
+        {/* Personal Identity Fields */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">Nombre Completo *</label>
@@ -117,11 +310,12 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Documento / Cédula / DNI *</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Cédula / Documento <span className="text-slate-500 font-normal">(Opcional)</span>
+            </label>
             <input
               type="text"
-              required
-              placeholder="Ej. 1029384756"
+              placeholder="Dejar en blanco si no quiere darla"
               value={documentId}
               onChange={e => setDocumentId(e.target.value)}
               className="w-full bg-dark-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
@@ -129,10 +323,11 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Teléfono / WhatsApp *</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Teléfono / WhatsApp <span className="text-slate-500 font-normal">(Opcional)</span>
+            </label>
             <input
               type="tel"
-              required
               placeholder="+57 310 123 4567"
               value={phone}
               onChange={e => setPhone(e.target.value)}
@@ -141,7 +336,9 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Correo Electrónico</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Correo Electrónico <span className="text-slate-500 font-normal">(Opcional)</span>
+            </label>
             <input
               type="email"
               placeholder="cliente@gmail.com"
@@ -152,8 +349,18 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
         </div>
 
-        {/* Gender & Emergency */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* Birthdate, Gender & Emergency Contact */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">Cumpleaños 🎂</label>
+            <input
+              type="date"
+              value={birthDate}
+              onChange={e => setBirthDate(e.target.value)}
+              className="w-full bg-dark-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">Género</label>
             <select
@@ -168,10 +375,10 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Contacto de Emergencia</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">Contacto Emergencia</label>
             <input
               type="text"
-              placeholder="Nombre del familiar"
+              placeholder="Nombre familiar"
               value={emergencyName}
               onChange={e => setEmergencyName(e.target.value)}
               className="w-full bg-dark-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white"
@@ -179,7 +386,7 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Teléfono Emergencia</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">Tel. Emergencia</label>
             <input
               type="tel"
               placeholder="+57 300 000 0000"
@@ -190,128 +397,61 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </div>
         </div>
 
-        {/* Plan Model Selection */}
-        <div className="pt-2">
-          <label className="block text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">
-            Modelo de Membresía
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { id: 'mensualidad', label: 'Mensualidad (Tiempo)', desc: '30, 90 o 365 días', icon: <Calendar className="w-4 h-4" /> },
-              { id: 'tiquetera', label: 'Tiquetera (Créditos)', desc: '8, 12 o 20 entradas', icon: <Ticket className="w-4 h-4" /> },
-              { id: 'diario', label: 'Pase Diario', desc: '1 día (Drop-in)', icon: <Zap className="w-4 h-4" /> },
-            ].map(m => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => handlePlanTypeChange(m.id as PlanType)}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  planType === m.id
-                    ? 'border-emerald-500 bg-emerald-500/15 text-white shadow-sm'
-                    : 'border-slate-800 bg-dark-950 text-slate-400 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-                  {m.icon}
-                  <span>{m.label}</span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">{m.desc}</p>
-              </button>
-            ))}
-          </div>
-        </div>
+        <MemberPlanSection
+          planType={planType}
+          onPlanTypeChange={handlePlanTypeChange}
+          durationDays={durationDays}
+          onDurationDaysChange={handleDurationDaysChange}
+          startDate={startDate}
+          onStartDateChange={handleStartDateChange}
+          endDate={endDate}
+          onEndDateChange={handleEndDateChange}
+          daysFromToday={daysFromToday}
+          totalCredits={totalCredits}
+          onTotalCreditsChange={handleTotalCreditsChange}
+          remainingCredits={remainingCredits}
+          onRemainingCreditsChange={val => {
+            setRemainingEditedManually(true);
+            setRemainingCredits(val);
+          }}
+          onSelectPresetAmount={setAmount}
+          onSelectTiqueteraPreset={(credits, cost) => {
+            setTotalCredits(credits);
+            setRemainingCredits(credits);
+            setRemainingEditedManually(false);
+            setAmount(cost);
+          }}
+          defaultBiweekly={defaultBiweekly}
+          defaultMonthly={defaultMonthly}
+          defaultQuarterly={defaultQuarterly}
+          defaultAnnual={defaultAnnual}
+          tiqueteraPresets={tiqueteraPresets}
+        />
 
-        {/* Plan Configuration */}
-        {planType === 'mensualidad' && (
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { days: 30, label: '1 Mes (30 días)', cost: 110000 },
-              { days: 90, label: '3 Meses (Trimestral)', cost: 300000 },
-              { days: 365, label: '1 Año (Anual)', cost: 1050000 },
-            ].map(p => (
-              <button
-                key={p.days}
-                type="button"
-                onClick={() => {
-                  setDurationDays(p.days);
-                  setAmount(p.cost);
-                }}
-                className={`p-2 rounded-xl border text-xs text-left ${
-                  durationDays === p.days ? 'border-emerald-500 bg-emerald-500/10 text-white font-bold' : 'border-slate-800 bg-dark-950 text-slate-400'
-                }`}
-              >
-                <div>{p.label}</div>
-                <div className="text-[11px] text-emerald-400 font-semibold">${p.cost.toLocaleString('es-CO')}</div>
-              </button>
-            ))}
-          </div>
-        )}
+        <MemberPaymentSection
+          planType={planType}
+          paymentMode={paymentMode}
+          onPaymentModeChange={mode => {
+            setPaymentMode(mode);
+            setAutoCheckIn(mode !== 'already_paid_notebook');
+          }}
+          amount={amount}
+          onAmountChange={setAmount}
+          paymentMethod={paymentMethod}
+          onPaymentMethodChange={setPaymentMethod}
+          paidNowAmount={paidNowAmount}
+          onPaidNowAmountChange={setPaidNowAmount}
+          pendingNote={pendingNote}
+          onPendingNoteChange={setPendingNote}
+          pendingBalance={pendingBalance}
+          notes={notes}
+          onNotesChange={setNotes}
+          autoCheckIn={autoCheckIn}
+          onAutoCheckInChange={setAutoCheckIn}
+          shouldPrintTicket={shouldPrintTicket}
+          onShouldPrintTicketChange={setShouldPrintTicket}
+        />
 
-        {planType === 'tiquetera' && (
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { credits: 8, label: '8 Entradas', cost: 85000 },
-              { credits: 12, label: '12 Entradas', cost: 120000 },
-              { credits: 20, label: '20 Entradas', cost: 180000 },
-            ].map(p => (
-              <button
-                key={p.credits}
-                type="button"
-                onClick={() => {
-                  setCredits(p.credits);
-                  setAmount(p.cost);
-                }}
-                className={`p-2 rounded-xl border text-xs text-left ${
-                  credits === p.credits ? 'border-cyan-500 bg-cyan-500/10 text-white font-bold' : 'border-slate-800 bg-dark-950 text-slate-400'
-                }`}
-              >
-                <div>{p.label}</div>
-                <div className="text-[11px] text-cyan-400 font-semibold">${p.cost.toLocaleString('es-CO')}</div>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Payment & Amount */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Monto Cobrado (COP)</label>
-            <input
-              type="number"
-              min="0"
-              step="1000"
-              value={amount}
-              onChange={e => setAmount(Number(e.target.value))}
-              className="w-full bg-dark-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Método de Pago</label>
-            <select
-              value={paymentMethod}
-              onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
-              className="w-full bg-dark-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-            >
-              <option value="Efectivo">Efectivo</option>
-              <option value="Transferencia / Nequi / Daviplata">Transferencia / Nequi / Daviplata</option>
-              <option value="Tarjeta">Tarjeta de Débito/Crédito</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1">Notas Médicas o Deportivas</label>
-          <textarea
-            rows={2}
-            placeholder="Lesiones previas, objetivos, horario de entrenamiento..."
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            className="w-full bg-dark-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-          />
-        </div>
-
-        {/* Buttons */}
         <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-800">
           <button
             type="button"
@@ -322,10 +462,20 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({ isOpen, onClose 
           </button>
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-400 text-dark-950 hover:brightness-110 shadow-neon-green flex items-center gap-2"
+            className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all active:scale-95 ${
+              paymentMode === 'pay_later'
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-dark-950 hover:brightness-110'
+                : paymentMode === 'already_paid_notebook'
+                ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-dark-950 hover:brightness-110'
+                : 'bg-gradient-to-r from-emerald-500 to-teal-400 text-dark-950 hover:brightness-110 shadow-neon-green'
+            }`}
           >
             <UserPlus className="w-4 h-4" />
-            Completar Registro y Cobro
+            {paymentMode === 'already_paid_notebook'
+              ? 'Guardar Cliente del Cuaderno'
+              : paymentMode === 'pay_later'
+              ? 'Registrar con Pago Pendiente'
+              : 'Guardar Cliente y Registrar Cobro'}
           </button>
         </div>
       </form>

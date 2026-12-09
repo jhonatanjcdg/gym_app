@@ -6,7 +6,11 @@ import {
   Product,
   GymEquipment,
   AnthropometryRecord,
+  WorkoutRoutine,
+  GroupClass,
+  GymProfileConfig,
 } from '../types';
+import { getTodayLocalStr } from './formatters';
 
 export interface FullGymBackupData {
   members: Member[];
@@ -15,6 +19,9 @@ export interface FullGymBackupData {
   products: Product[];
   equipment: GymEquipment[];
   anthropometry?: AnthropometryRecord[];
+  routines?: WorkoutRoutine[];
+  classes?: GroupClass[];
+  gymProfile?: GymProfileConfig;
   exportDate: string;
   version: string;
 }
@@ -105,7 +112,7 @@ export const exportGymToExcel = (data: FullGymBackupData) => {
   XLSX.utils.book_append_sheet(wb, wsEquipment, 'Equipos_Mantenimiento');
 
   // File download
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getTodayLocalStr();
   XLSX.writeFile(wb, `TITAN_GYM_COPIA_LOCAL_EXCEL_${dateStr}.xlsx`);
 };
 
@@ -116,7 +123,7 @@ export const exportGymToJson = (data: FullGymBackupData) => {
   const jsonStr = JSON.stringify(data, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getTodayLocalStr();
   const link = document.createElement('a');
   link.href = url;
   link.download = `TITAN_GYM_BACKUP_COMPLETO_${dateStr}.json`;

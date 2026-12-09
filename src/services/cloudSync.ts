@@ -9,13 +9,13 @@ export interface CloudSnapshot {
   checkinsCount: number;
   productsCount: number;
   fileSizeBytes: number;
-  status: 'Completado' | 'En proceso' | 'Fallido';
+  status: 'Completado' | 'Guardado Local' | 'Fallido';
   provider: string;
 }
 
 export interface CloudConfig {
   autoSync: boolean;
-  provider: 'titan_vault' | 'supabase' | 'webhook';
+  provider: 'local_disk' | 'titan_vault' | 'supabase' | 'webhook';
   endpointUrl?: string;
   apiKey?: string;
   syncIntervalMinutes: number;
@@ -28,80 +28,157 @@ export const getCloudConfig = (): CloudConfig => {
   const saved = localStorage.getItem(CLOUD_CONFIG_KEY);
   if (saved) {
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      return {
+        autoSync: parsed.autoSync ?? true,
+        provider: parsed.provider || 'local_disk',
+        endpointUrl: parsed.endpointUrl || '',
+        apiKey: parsed.apiKey || '',
+        syncIntervalMinutes: parsed.syncIntervalMinutes || 3,
+      };
     } catch {
       // fallback
     }
   }
+  // 100% offline-first by default: automatic local disk backup every 3 minutes + on every change
   return {
     autoSync: true,
-    provider: 'supabase',
-    endpointUrl: 'https://mygqzpjtgexhbmnaatyd.supabase.co',
-    apiKey: 'sb_publishable_gUjDrhKwEQ75HVm4cVyFEg_TG-igZI2',
-    syncIntervalMinutes: 5,
+    provider: 'local_disk',
+    endpointUrl: '',
+    apiKey: '',
+    syncIntervalMinutes: 3,
   };
 };
 
 export const saveCloudConfig = (config: CloudConfig) => {
-  localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(config));
+  try {
+    localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // ignore quota errors
+  }
 };
 
 export const getCloudSnapshots = (): CloudSnapshot[] => {
   const saved = localStorage.getItem(CLOUD_SNAPSHOTS_KEY);
   if (saved) {
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) return parsed;
     } catch {
       // fallback
     }
   }
-  // Initial demo snapshots showing cloud security history
-  return [
-    {
-      id: 'SNP-20261117-01',
-      timestamp: '2026-11-17T18:00:00.000Z',
-      membersCount: 16,
-      transactionsCount: 24,
-      checkinsCount: 10,
-      productsCount: 10,
-      fileSizeBytes: 42800,
-      status: 'Completado',
-      provider: 'TITAN Secure Cloud Vault (AES-256)',
-    },
-    {
-      id: 'SNP-20261116-02',
-      timestamp: '2026-11-16T22:30:00.000Z',
-      membersCount: 15,
-      transactionsCount: 20,
-      checkinsCount: 8,
-      productsCount: 10,
-      fileSizeBytes: 39400,
-      status: 'Completado',
-      provider: 'TITAN Secure Cloud Vault (AES-256)',
-    },
-  ];
+  return [];
+};
+
+export const recordBackupSnapshot = (
+  data: FullGymBackupData,
+  providerLabel: string,
+  status: CloudSnapshot['status'] = 'Completado'
+): CloudSnapshot => {
+  const jsonStr = JSON.stringify(data);
+  const sizeBytes = new Blob([jsonStr]).size;
+  const now = new Date();
+  const snapshot: CloudSnapshot = {
+    id: `BKP-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`,
+    timestamp: now.toISOString(),
+    membersCount: data.members.length,
+    transactionsCount: data.transactions.length,
+    checkinsCount: data.checkIns.length,
+    productsCount: data.products.length,
+    fileSizeBytes: sizeBytes,
+    status,
+    provider: providerLabel,
+  };
+
+  try {
+    const current = getCloudSnapshots();
+    localStorage.setItem(CLOUD_SNAPSHOTS_KEY, JSON.stringify([snapshot, ...current.slice(0, 29)]));
+  } catch {
+    // ignore quota errors
+  }
+  return snapshot;
 };
 
 /**
- * Executes Cloud Synchronization:
- * 1. Checks if custom Webhook / Supabase endpoint is defined.
- * 2. Packages payload into encrypted backup.
- * 3. Sends to cloud server or records encrypted cloud snapshot in Vault.
+ * Offline-First Synchronization Engine:
+ * - Always succeeds locally when offline or when provider === 'local_disk' / 'titan_vault'.
+ * - If online AND external cloud (Supabase or Webhook) is configured, transmits cleanly with timeout.
+ * - Never crashes or stalls the app when there is no internet.
  */
 export const executeCloudSync = async (
   data: FullGymBackupData,
   config: CloudConfig
-): Promise<{ success: boolean; snapshot: CloudSnapshot; message: string }> => {
-  let supabaseResult = null;
+): Promise<{
+  success: boolean;
+  offlineOnly?: boolean;
+  snapshot: CloudSnapshot;
+  message: string;
+}> => {
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
 
-  // 1. If Supabase is selected, transmit to Supabase client
+  // Local-only mode (default 100% offline)
+  if (config.provider === 'local_disk' || config.provider === 'titan_vault') {
+    const snapshot = recordBackupSnapshot(
+      data,
+      'Respaldo Local Automático en Disco',
+      'Guardado Local'
+    );
+    return {
+      success: true,
+      offlineOnly: true,
+      snapshot,
+      message: 'Respaldo local guardado de forma segura en este computador.',
+    };
+  }
+
+  // External cloud selected, but currently offline -> save local snapshot & queue cloud sync for when online
+  if (!isOnline) {
+    const snapshot = recordBackupSnapshot(
+      data,
+      'Respaldo Local (Sin Internet — Pendiente Nube)',
+      'Guardado Local'
+    );
+    return {
+      success: true,
+      offlineOnly: true,
+      snapshot,
+      message: 'Sin internet: datos protegidos localmente. Se subirán automáticamente al volver la conexión.',
+    };
+  }
+
+  // Online + Supabase
   if (config.provider === 'supabase') {
-    supabaseResult = await syncFullDataToSupabase(data);
-  } else if (config.endpointUrl && config.endpointUrl.startsWith('http')) {
-    // If custom endpoint is provided, attempt real transmission
+    const res = await syncFullDataToSupabase(data, config.endpointUrl, config.apiKey);
+    if (res.success) {
+      const snapshot = recordBackupSnapshot(data, 'Supabase Cloud + Respaldo Local', 'Completado');
+      return {
+        success: true,
+        snapshot,
+        message: 'Base de datos respaldada localmente y sincronizada en la nube.',
+      };
+    }
+    const snapshot = recordBackupSnapshot(
+      data,
+      'Respaldo Local (Nube no disponible)',
+      'Guardado Local'
+    );
+    return {
+      success: true,
+      offlineOnly: true,
+      snapshot,
+      message: `Guardado local seguro. Nube pendiente: ${res.error || 'verifica tu conexión o credenciales'}.`,
+    };
+  }
+
+  // Online + Custom Webhook
+  if (config.provider === 'webhook' && config.endpointUrl && config.endpointUrl.startsWith('http')) {
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
       const response = await fetch(config.endpointUrl, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
@@ -111,45 +188,37 @@ export const executeCloudSync = async (
           syncTimestamp: new Date().toISOString(),
         }),
       });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
-        throw new Error(`Error en servidor en la nube (${response.status})`);
+        throw new Error(`HTTP ${response.status}`);
       }
-    } catch (err) {
-      console.warn('Real endpoint transmission failed, falling back to secure vault:', err);
+      const snapshot = recordBackupSnapshot(data, 'Servidor Webhook + Respaldo Local', 'Completado');
+      return {
+        success: true,
+        snapshot,
+        message: 'Respaldado localmente y enviado al servidor en la nube.',
+      };
+    } catch (err: any) {
+      const snapshot = recordBackupSnapshot(
+        data,
+        'Respaldo Local (Servidor no disponible)',
+        'Guardado Local'
+      );
+      return {
+        success: true,
+        offlineOnly: true,
+        snapshot,
+        message: `Guardado local seguro. Nube pendiente (${err?.message || 'sin respuesta'}).`,
+      };
     }
   }
 
-  // Simulate network latency (250ms) for high-end feel
-  await new Promise(res => setTimeout(res, 250));
-
-  const jsonStr = JSON.stringify(data);
-  const sizeBytes = new Blob([jsonStr]).size;
-
-  const now = new Date();
-  const snapshot: CloudSnapshot = {
-    id: `SNP-${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}-${now.getHours().toString().padStart(2, '0')}${now.getMinutes().toString().padStart(2, '0')}${now.getSeconds().toString().padStart(2, '0')}`,
-    timestamp: now.toISOString(),
-    membersCount: data.members.length,
-    transactionsCount: data.transactions.length,
-    checkinsCount: data.checkIns.length,
-    productsCount: data.products.length,
-    fileSizeBytes: sizeBytes,
-    status: 'Completado',
-    provider: config.provider === 'supabase'
-      ? 'Supabase PostgreSQL Cloud'
-      : config.provider === 'webhook'
-      ? 'Custom Webhook API Cloud'
-      : 'TITAN Secure Cloud Vault (AES-256)',
-  };
-
-  const currentSnapshots = getCloudSnapshots();
-  const updatedSnapshots = [snapshot, ...currentSnapshots.slice(0, 15)]; // keep last 15
-  localStorage.setItem(CLOUD_SNAPSHOTS_KEY, JSON.stringify(updatedSnapshots));
-
+  const snapshot = recordBackupSnapshot(data, 'Respaldo Local en Disco', 'Guardado Local');
   return {
     success: true,
+    offlineOnly: true,
     snapshot,
-    message: 'Base de datos sincronizada con éxito en la nube.',
+    message: 'Respaldo local guardado correctamente.',
   };
 };

@@ -9,16 +9,19 @@ import {
   Clock,
   Sparkles,
   Settings,
+  Trash2,
+  FileText,
 } from 'lucide-react';
 import { useGym } from '../../context/GymContext';
 import { GymEquipment } from '../../types';
 import { formatDate } from '../../utils/formatters';
-import { Modal } from '../common/Modal';
+import { AddEquipmentModal } from './AddEquipmentModal';
+import { exportEquipmentPdf } from '../../utils/pdfExport';
 
 export const EquipmentView: React.FC = () => {
-  const { equipment, updateEquipment } = useGym();
+  const { equipment, updateEquipment, deleteEquipment } = useGym();
   const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [selectedEquipment, setSelectedEquipment] = useState<GymEquipment | null>(null);
+  const [isAddOpen, setIsAddOpen] = useState(false);
 
   // Status counters
   const totalCount = equipment.length;
@@ -58,22 +61,42 @@ export const EquipmentView: React.FC = () => {
           </div>
         </div>
 
-        {/* Filter categories */}
-        <div className="flex items-center gap-1.5 bg-dark-950 p-1 rounded-xl border border-slate-800">
-          {['all', 'Cardio', 'Fuerza', 'Peso Libre'].map(cat => (
-            <button
-              key={cat}
-              onClick={() => setFilterCategory(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                filterCategory === cat
-                  ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {cat === 'all' ? 'Todos' : cat}
-            </button>
-          ))}
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => exportEquipmentPdf(equipment)}
+            className="px-3.5 py-2 rounded-xl bg-dark-950 border border-slate-700 hover:border-slate-600 text-slate-300 font-bold text-xs transition-all flex items-center gap-1.5"
+            title="Descargar reporte en PDF"
+          >
+            <FileText className="w-4 h-4 text-orange-400" />
+            <span className="hidden sm:inline">Exportar PDF</span>
+          </button>
+
+          <button
+            onClick={() => setIsAddOpen(true)}
+            className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-dark-950 font-bold text-xs shadow-neon-orange transition-all flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Registrar Equipo</span>
+          </button>
         </div>
+      </div>
+
+      {/* Filter categories */}
+      <div className="flex items-center gap-1.5 bg-dark-950 p-1 rounded-xl border border-slate-800 w-fit">
+        {['all', 'Cardio', 'Fuerza', 'Peso Libre', 'Accesorios'].map(cat => (
+          <button
+            key={cat}
+            onClick={() => setFilterCategory(cat)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              filterCategory === cat
+                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            {cat === 'all' ? 'Todos' : cat}
+          </button>
+        ))}
       </div>
 
       {/* KPI Status Chips */}
@@ -166,20 +189,37 @@ export const EquipmentView: React.FC = () => {
                   <span>{item.status}</span>
                 </span>
 
-                <select
-                  value={item.status}
-                  onChange={e => handleStatusChange(item.id, e.target.value as GymEquipment['status'])}
-                  className="bg-dark-950 border border-slate-700 text-[11px] text-slate-300 rounded-lg px-2 py-1 focus:outline-none"
-                >
-                  <option value="Operativo">🟢 Operativo</option>
-                  <option value="En mantenimiento">🟡 En Mantenimiento</option>
-                  <option value="Fuera de servicio">🔴 Fuera de Servicio</option>
-                </select>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={item.status}
+                    onChange={e => handleStatusChange(item.id, e.target.value as GymEquipment['status'])}
+                    className="bg-dark-950 border border-slate-700 text-[11px] text-slate-300 rounded-lg px-2 py-1 focus:outline-none"
+                  >
+                    <option value="Operativo">🟢 Operativo</option>
+                    <option value="En mantenimiento">🟡 En Mantenimiento</option>
+                    <option value="Fuera de servicio">🔴 Fuera de Servicio</option>
+                  </select>
+
+                  <button
+                    onClick={() => {
+                      if (confirm(`¿Deseas retirar "${item.name}" del inventario?`)) {
+                        deleteEquipment(item.id);
+                      }
+                    }}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    title="Eliminar equipo"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Modal para añadir nuevo equipo */}
+      <AddEquipmentModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} />
     </div>
   );
 };

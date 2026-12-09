@@ -1,7 +1,17 @@
 // Web Audio API synthesizer for instant audio feedback without external assets
 
+const SOUND_STORAGE_KEY = 'titan_gym_sound_enabled';
+
 let audioCtx: AudioContext | null = null;
-let soundEnabled = true;
+let soundEnabled = (() => {
+  if (typeof window === 'undefined') return true;
+  try {
+    const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    return saved === null ? true : saved === 'true';
+  } catch {
+    return true;
+  }
+})();
 
 const getAudioContext = (): AudioContext | null => {
   if (typeof window === 'undefined') return null;
@@ -19,6 +29,11 @@ const getAudioContext = (): AudioContext | null => {
 
 export const setSoundEnabled = (enabled: boolean) => {
   soundEnabled = enabled;
+  try {
+    window.localStorage.setItem(SOUND_STORAGE_KEY, String(enabled));
+  } catch {
+    // ignore storage errors
+  }
 };
 
 export const isSoundEnabled = () => soundEnabled;
